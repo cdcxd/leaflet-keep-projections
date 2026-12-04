@@ -1,9 +1,9 @@
 // Runs each benchmark case in its own process, `rounds` times, and prints a table of medians.
-// Usage: node bench/run.mts [rounds=3] (after a build).
+// Usage: node bench/run.mts [rounds=5] (after a build).
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const rounds = Number(process.argv[2] ?? 3);
+const rounds = Number(process.argv[2] ?? 5);
 const script = fileURLToPath(new URL('case.mts', import.meta.url));
 const median = (a: number[]) => a.toSorted((x, y) => x - y)[a.length >> 1]!;
 
