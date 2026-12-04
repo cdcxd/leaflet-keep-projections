@@ -63,7 +63,9 @@ jobs:
           node-version: 24.21.0
       - run: bun install --frozen-lockfile
       - run: bun add --dev --no-save leaflet@2.0.0-beta.5
-      - run: grep -q '"version": "2.0.0-beta.5"' node_modules/leaflet/package.json
+      - name: Check the Leaflet installed
+        run: |
+          grep -q '"version": "2.0.0-beta.5"' node_modules/leaflet/package.json
       - run: bunx playwright install --with-deps chromium
       - run: bun run build
       - run: bun run test
