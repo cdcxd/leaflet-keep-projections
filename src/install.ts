@@ -47,8 +47,8 @@ interface Layer {
   options: KeepProjectionsOptions;
   _latlngs: Nested;
   _rings: Point[][];
-  _map: { options: { crs: Crs } };
-  _renderer: { _pathZoom: number; _pathOrigin: Point; _latLngToLayerPoint(latlng: unknown): Point };
+  _map: { options: { crs: Crs }; _zoom: number };
+  _renderer: { _pathZoom: number | undefined; _pathOrigin: Point; _latLngToLayerPoint(latlng: unknown): Point };
   _projectLatlngs(latlngs: Nested, result: Point[][], bounds: Bounds): void;
   [KEPT]?: Kept;
 }
@@ -65,6 +65,9 @@ interface Kept {
   starts: number[];
   /** the layer points made for each ring, moved on the next zoom */
   points: Point[][];
+  /** the _rings of the projection under way, and the index of the next of the layer's own rings in it */
+  pass: Point[][] | undefined;
+  next: number;
 }
 
 const KEPT: unique symbol = Symbol('keptProjections');
@@ -114,9 +117,13 @@ export function install(L: LeafletNamespace): void {
   // The layer points of a ring, from the kept projections when there are some.
   function ringToLayerPoints(layer: Layer, latlngs: Nested, result: Point[][], bounds: Bounds): Point[] {
     const renderer = layer._renderer;
-    const k = result.length;
     // only the layer's own rings, not others a plugin may project
-    const c = result === layer._rings ? keptProjections(layer, latlngs, k) : undefined;
+    const own = result === layer._rings;
+    // the ring's index among the layer's own rings, which rings a subclass adds to the result don't shift: each
+    // projection starts a new _rings
+    const last = layer[KEPT];
+    const k = last?.pass === result ? last.next : 0;
+    const c = own ? keptProjections(layer, latlngs, k) : undefined;
     if (!c) {
       const ring = latlngs.map((latlng) => renderer._latLngToLayerPoint(latlng));
       for (const p of ring) bounds.extend(p);
@@ -127,13 +134,14 @@ export function install(L: LeafletNamespace): void {
     const t = c.crs.transformation;
     const start = c.starts[k]!;
     const len = latlngs.length;
-    const scale = c.crs.scale(renderer._pathZoom);
+    // as Map#project
+    const scale = c.crs.scale(renderer._pathZoom ?? layer._map._zoom);
     const origin = renderer._pathOrigin;
     // the points made for this ring on the last zoom are moved rather than made again: a million new points cost
     // more than projecting them
-    const last = c.points[k];
-    const reuse = last?.length === len;
-    const ring: Point[] = reuse ? last : new Array(len);
+    const made = c.points[k];
+    const reuse = made?.length === len;
+    const ring: Point[] = reuse ? made : new Array(len);
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -154,6 +162,8 @@ export function install(L: LeafletNamespace): void {
       maxY = Math.max(maxY, y);
     }
     c.points[k] = ring;
+    c.pass = result;
+    c.next = k + 1;
     if (len) {
       bounds.extend(new Point(minX, minY) as unknown as Point);
       bounds.extend(new Point(maxX, maxY) as unknown as Point);
@@ -169,14 +179,24 @@ export function install(L: LeafletNamespace): void {
     const len = latlngs.length;
     let c = layer[KEPT];
     if (k === 0) {
-      const n = 2 * countPoints(layer._latlngs);
       if (crs.latLngToPoint !== latLngToPoint) {
         c = undefined;
-      } else if (c?.crs !== crs || c.xy.length !== n) {
-        // arrays of the right size: a layer of a few points shouldn't carry room for 17 rings
-        const r = countRings(layer._latlngs);
-        c = { crs, xy: new Float64Array(n), rings: new Array(r), starts: new Array(r + 1), points: new Array(r) };
-        c.starts[0] = 0;
+      } else {
+        const n = 2 * countPoints(layer._latlngs);
+        if (c?.crs !== crs || c.xy.length !== n) {
+          // arrays of the right size: a layer of a few points shouldn't carry room for 17 rings
+          const r = countRings(layer._latlngs);
+          c = {
+            crs,
+            xy: new Float64Array(n),
+            rings: new Array(r),
+            starts: new Array(r + 1),
+            points: new Array(r),
+            pass: undefined,
+            next: 0,
+          };
+          c.starts[0] = 0;
+        }
       }
       layer[KEPT] = c;
     }
