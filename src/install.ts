@@ -85,21 +85,27 @@ export function install(L: LeafletNamespace): void {
   const { LatLng, LineUtil, Point } = L;
   const latLngToPoint = L.CRS.latLngToPoint;
   const projectLatlngs = proto._projectLatlngs as ProjectLatlngs;
-  const redraw = proto.redraw as (this: Layer) => unknown;
-  const onRemove = proto.onRemove as (this: Layer, map: unknown) => unknown;
+  // Polyline's own redraw and onRemove if it has them (Leaflet's don't), else Path's, looked up on each call so
+  // that patches made to Path's later still reach polylines
+  type Method = (this: Layer, ...args: unknown[]) => unknown;
+  const parent = Object.getPrototypeOf(proto) as Record<string, Method>;
+  const ownMethod = (name: 'redraw' | 'onRemove') => (Object.hasOwn(proto, name) ? (proto[name] as Method) : undefined);
+  const redraw = ownMethod('redraw');
+  const onRemove = ownMethod('onRemove');
 
   const define = (name: PropertyKey, value: unknown) =>
     Object.defineProperty(proto, name, { value, writable: true, configurable: true, enumerable: false });
 
-  define(INSTALLED, true);
-
   define('_projectLatlngs', function (this: Layer, latlngs: Nested, result: Point[][], bounds: Bounds) {
     if (!this.options.keepProjections) {
+      // turned off on a live layer: what was kept may go stale meanwhile
+      if (this[KEPT]) this[KEPT] = undefined;
       projectLatlngs.call(this, latlngs, result, bounds);
     } else if (LineUtil.isFlat(latlngs as never)) {
       result.push(ringToLayerPoints(this, latlngs, result, bounds));
     } else {
-      for (const inner of latlngs) this._projectLatlngs(inner as Nested, result, bounds);
+      // forEach as Leaflet, which skips holes in a sparse array
+      latlngs.forEach((inner) => this._projectLatlngs(inner as Nested, result, bounds));
     }
   });
 
@@ -107,12 +113,15 @@ export function install(L: LeafletNamespace): void {
   // them (setLatLngs and addLatLng call it), and on removal.
   define('redraw', function (this: Layer) {
     if (this[KEPT]) this[KEPT] = undefined;
-    return redraw.call(this);
+    return (redraw ?? parent.redraw!).call(this);
   });
   define('onRemove', function (this: Layer, map: unknown) {
     if (this[KEPT]) this[KEPT] = undefined;
-    return onRemove.call(this, map);
+    return (onRemove ?? parent.onRemove!).call(this, map);
   });
+
+  // last, so that an install that failed partway isn't taken for done
+  define(INSTALLED, true);
 
   // The layer points of a ring, from the kept projections when there are some.
   function ringToLayerPoints(layer: Layer, latlngs: Nested, result: Point[][], bounds: Bounds): Point[] {
@@ -217,17 +226,14 @@ export function install(L: LeafletNamespace): void {
     return c;
   }
 
+  // reduce, like forEach, skips holes in a sparse array
   function countPoints(latlngs: Nested): number {
     if (LineUtil.isFlat(latlngs as never)) return latlngs.length;
-    let n = 0;
-    for (const inner of latlngs) n += countPoints(inner as Nested);
-    return n;
+    return latlngs.reduce((n: number, inner) => n + countPoints(inner as Nested), 0);
   }
 
   function countRings(latlngs: Nested): number {
     if (LineUtil.isFlat(latlngs as never)) return 1;
-    let n = 0;
-    for (const inner of latlngs) n += countRings(inner as Nested);
-    return n;
+    return latlngs.reduce((n: number, inner) => n + countRings(inner as Nested), 0);
   }
 }

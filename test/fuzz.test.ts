@@ -23,11 +23,16 @@ for (const seed of Array.from({ length: 50 }, (_, i) => i + 1)) {
     const int = (n: number) => Math.floor(rnd() * n);
     const ring = (n: number) => Array.from({ length: n }, () => new LatLng(rnd() * 6, rnd() * 6));
     const extra = { on: false };
+    const added = new WeakSet<object>();
     // sometimes adds a ring of its own after a ring, made of that ring's first point
     class Extra extends Polyline {
       _projectLatlngs(latlngs: any, result: any, bounds: any) {
         super._projectLatlngs(latlngs, result, bounds);
-        if (extra.on && LineUtil.isFlat(latlngs) && rnd() < 0.5) result.push([result.at(-1)[0]]);
+        if (extra.on && LineUtil.isFlat(latlngs) && rnd() < 0.5) {
+          const tick = [result.at(-1)[0]];
+          added.add(tick);
+          result.push(tick);
+        }
       }
     }
     const layer: any = new Extra(
@@ -48,14 +53,9 @@ for (const seed of Array.from({ length: 50 }, (_, i) => i + 1)) {
       else if (rings.length > 1) rings.splice(int(rings.length), 1);
       // another zoom, so that the layer projects again
       map.setZoom(((map.getZoom() - 2 + int(4)) % 5) + 3, { animate: false });
-      // compare the rings Leaflet's own projection gives with what was drawn, in order
-      const want = expected(layer);
-      const got = actual(layer);
-      let j = 0;
-      for (const g of got) {
-        if (j < want.length && JSON.stringify(g) === JSON.stringify(want[j])) j++;
-      }
-      expect(j, `step ${step}`).toBe(want.length);
+      // the layer's own rings, without the subclass's, exactly as Leaflet's own projection gives them
+      const own = { _rings: layer._rings.filter((r: object) => !added.has(r)) };
+      expect(actual(own), `step ${step}`).toEqual(expected(layer));
     }
   });
 }

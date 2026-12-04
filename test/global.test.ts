@@ -15,8 +15,12 @@ const run = (source: string) => {
 it('installs into the global L', () => {
   run(leafletGlobal);
   run(plugin);
-  run(plugin);
   const L = (window as any).L;
+  const proto = L.Polyline.prototype;
+  const methods = [proto._projectLatlngs, proto.redraw, proto.onRemove];
+  // a second copy of the script finds it installed
+  run(plugin);
+  expect([proto._projectLatlngs, proto.redraw, proto.onRemove]).toEqual(methods);
   const container = createContainer();
   const map = new L.Map(container, { center: [55.8, 37.6], zoom: 6 });
   try {
