@@ -96,7 +96,8 @@ Each applies only to layers with `keepProjections: true`.
 - **Coordinates changed in place need `redraw()`.** Leaflet already documents `redraw()` after changing a path's
   coordinates in place, but without it, stock Leaflet also picks up the change on the next zoom. An opted-in layer
   keeps drawing the old coordinates until `redraw()`, `setLatLngs()`, `addLatLng()` or removing and re-adding the
-  layer. Replacing, inserting or removing a whole ring in place is picked up on the next zoom.
+  layer. Replacing, inserting or removing a whole ring in place is picked up on the next zoom. Calling `_reset()` or
+  `_project()` instead of `redraw()` doesn't drop the kept projections.
 - **The `Point`s in the layer's `_rings` and `_parts` are moved in place on a zoom.** Code that keeps them across zooms
   should copy them.
 - **Overrides of `Map#project` or of the renderer's `_latLngToLayerPoint` are not called** for the layer's vertices.
@@ -109,8 +110,8 @@ Each applies only to layers with `keepProjections: true`.
 
 Leaflet `2.0.0-beta.5` and later 2.x. It relies on Leaflet internals (`Polyline#_projectLatlngs`, `_rings`, the
 renderer's `_pathZoom` and `_pathOrigin`, `Transformation#_transform`), which a future Leaflet release may change; the
-test suite checks the plugin against Leaflet's own projection in Chromium, Firefox and WebKit. Leaflet 1.x is not
-supported.
+test suite checks the plugin against Leaflet's own projection in Chromium, Firefox and WebKit, and against
+`2.0.0-beta.5` in Chromium. Leaflet 1.x is not supported.
 
 ## Development
 

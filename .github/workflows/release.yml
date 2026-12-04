@@ -24,8 +24,10 @@ jobs:
           node-version: 24.21.0
           registry-url: https://registry.npmjs.org
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium
+      - run: bunx playwright install --with-deps chromium firefox webkit
       - run: bun run check
+      - run: TEST_BROWSER=firefox bun run test
+      - run: TEST_BROWSER=webkit bun run test
       - name: Check tag matches package version
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - run: npm stage publish --provenance --access public

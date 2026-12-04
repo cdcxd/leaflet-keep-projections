@@ -27,6 +27,10 @@
     "./dist/index.js",
     "./dist/leaflet-keep-projections.global.js"
   ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "unpkg": "./dist/leaflet-keep-projections.global.js",
+  "jsdelivr": "./dist/leaflet-keep-projections.global.js",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -66,8 +70,5 @@
   },
   "peerDependencies": {
     "leaflet": "^2.0.0-beta.5"
-  },
-  "engines": {
-    "node": ">=20"
   }
 }

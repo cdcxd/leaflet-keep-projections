@@ -48,3 +48,22 @@ jobs:
       - run: bun run test
         env:
           TEST_BROWSER: ${{ matrix.browser }}
+
+  # The oldest Leaflet the peer dependency allows.
+  test-oldest-leaflet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.21.0
+      - run: bun install --frozen-lockfile
+      - run: bun add --dev --no-save leaflet@2.0.0-beta.5
+      - run: test "$(node -p "require('leaflet/package.json').version")" = 2.0.0-beta.5
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run build
+      - run: bun run test
