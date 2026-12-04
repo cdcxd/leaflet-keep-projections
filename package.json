@@ -1,0 +1,73 @@
+{
+  "name": "leaflet-keep-projections",
+  "version": "0.1.0",
+  "description": "Faster zooms for big Leaflet polylines and polygons: keep each vertex's projection between zooms",
+  "keywords": [
+    "leaflet",
+    "leaflet-plugin",
+    "performance",
+    "polygon",
+    "polyline",
+    "projection",
+    "zoom"
+  ],
+  "homepage": "https://github.com/cdcxd/leaflet-keep-projections#readme",
+  "bugs": "https://github.com/cdcxd/leaflet-keep-projections/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cdcxd/leaflet-keep-projections.git"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/leaflet-keep-projections.global.js"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./install": {
+      "types": "./dist/install.d.ts",
+      "default": "./dist/install.js"
+    },
+    "./global": "./dist/leaflet-keep-projections.global.js",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && bun build src/global.ts --format=iife --target=browser --outfile=dist/leaflet-keep-projections.global.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "oxlint --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "check": "bun run format:check && bun run lint && bun run build && bun run typecheck && bun run test",
+    "bench": "bun run build && node bench/run.mts",
+    "prepack": "bun run build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "@vitest/browser-playwright": "5.0.3",
+    "leaflet": "2.0.0-beta.6",
+    "oxfmt": "^0.72.0",
+    "oxlint": "^1.87.0",
+    "playwright": "1.64.0",
+    "typescript": "^7.0.2",
+    "vitest": "5.0.3"
+  },
+  "peerDependencies": {
+    "leaflet": "^2.0.0-beta.5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
