@@ -2,8 +2,8 @@ name: Release
 
 # Bumping "version" in package.json on main releases it: the package is staged on npm through trusted publishing
 # (OIDC, no token), to approve on npmjs.com or with `npm stage approve`; then the tag vX.Y.Z and the GitHub release
-# (notes from CHANGELOG.md) are created. Run it by hand to finish a release whose tag is missing: a version already
-# on npm isn't published again. Trusted publishing names this file, so keep its name.
+# (notes from CHANGELOG.md) are created on the commit it runs on. Run it by hand to finish a release whose tag is
+# missing: a version already on npm isn't published again. Trusted publishing names this file, so keep its name.
 on:
   push:
     branches: [main]
@@ -82,9 +82,7 @@ jobs:
           awk -v v="## $VERSION" '$0 == v || index($0, v " ") == 1 {f = 1; next} /^## / {f = 0} f' \
             CHANGELOG.md > notes.md
           test -s notes.md
-          # the commit npm has for the version, if it's public already, else this one
-          sha=$(npm view "leaflet-keep-projections@$VERSION" gitHead 2> /dev/null || true)
-          gh release create "v$VERSION" --target "${sha:-$GITHUB_SHA}" --title "v$VERSION" --notes-file notes.md
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md
         env:
           VERSION: ${{ needs.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}
