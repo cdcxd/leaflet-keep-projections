@@ -1,19 +1,54 @@
 name: Release
 
-# Push a tag like `v0.1.0` to stage the package via npm trusted publishing (OIDC; no token), then approve it on
-# npmjs.com or with `npm stage approve`. Also creates the GitHub release from CHANGELOG.md.
+# Bumping "version" in package.json on main releases it: the package is staged on npm through trusted publishing
+# (OIDC, no token), to approve on npmjs.com or with `npm stage approve`; then the tag vX.Y.Z and the GitHub release
+# (notes from CHANGELOG.md) are created. Run it by hand to finish a release whose tag is missing: a version already
+# on npm isn't published again. Trusted publishing names this file, so keep its name.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tagged: ${{ steps.v.outputs.tagged }}
+      published: ${{ steps.v.outputs.published }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" > /dev/null; then
+            echo "tagged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tagged=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$(npm view "leaflet-keep-projections@$v" version 2> /dev/null)" ]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
   publish:
+    needs: version
+    if: needs.version.outputs.tagged == 'false' && needs.version.outputs.published == 'false'
     runs-on: ubuntu-latest
     environment: npm
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -28,23 +63,28 @@ jobs:
       - run: bun run check
       - run: TEST_BROWSER=firefox bun run test
       - run: TEST_BROWSER=webkit bun run test
-      - name: Check tag matches package version
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - run: npm stage publish --provenance --access public
 
-  # Separate job: the publish job runs the dev dependencies and shouldn't hold a write token.
+  # Separate job: the publish job runs the dev dependencies and shouldn't hold a write token. A tag made with this
+  # token starts no other workflow.
   github-release:
-    needs: publish
+    needs: [version, publish]
+    if: >-
+      always() && needs.version.outputs.tagged == 'false' &&
+      (needs.publish.result == 'success' || needs.publish.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - name: Create GitHub release from CHANGELOG.md
+      - name: Tag and create the GitHub release from CHANGELOG.md
         run: |
-          awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v || index($0, v " ") == 1 {f = 1; next} /^## / {f = 0} f' \
+          awk -v v="## $VERSION" '$0 == v || index($0, v " ") == 1 {f = 1; next} /^## / {f = 0} f' \
             CHANGELOG.md > notes.md
           test -s notes.md
-          gh release create "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          # the commit npm has for the version, if it's public already, else this one
+          sha=$(npm view "leaflet-keep-projections@$VERSION" gitHead 2> /dev/null || true)
+          gh release create "v$VERSION" --target "${sha:-$GITHUB_SHA}" --title "v$VERSION" --notes-file notes.md
         env:
+          VERSION: ${{ needs.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}

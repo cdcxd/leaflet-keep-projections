@@ -124,6 +124,9 @@ bun run bench
 
 Tests run in a real browser through Vitest and Playwright (`bunx playwright install chromium` once).
 
+To release, bump `version` in `package.json` and add its section to `CHANGELOG.md` on `main`. The release workflow
+stages the package on npm for approval, then tags `vX.Y.Z` and creates the GitHub release.
+
 ## License
 
 MIT
